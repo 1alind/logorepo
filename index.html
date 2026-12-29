@@ -32,11 +32,9 @@ textarea{width:100%;min-height:125px;resize:vertical;background:#111116;color:va
 textarea:focus,input:focus,select:focus{border-color:var(--accent);outline:none}
 .field{display:grid;gap:6px;margin:14px 0}
 label{font-size:12px;color:#d6d6df;font-weight:650}
-input[type="number"],select,input[type="color"]{width:100%;min-height:42px;background:#111116;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+select,input[type="color"]{width:100%;min-height:42px;background:#111116;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
 input[type="color"]{padding:4px;height:42px}
 .dimensions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.checkline{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:12px;margin:10px 0}
-.checkline input{accent-color:var(--accent)}
 .actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:16px}
 .preview{min-height:330px;display:grid;place-items:center;overflow:hidden;border-radius:13px;border:1px solid var(--line);background-color:#202028;background-image:linear-gradient(45deg,#292932 25%,transparent 25%),linear-gradient(-45deg,#292932 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#292932 75%),linear-gradient(-45deg,transparent 75%,#292932 75%);background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0}
 .preview img{display:block;max-width:100%;max-height:440px;object-fit:contain}
@@ -122,7 +120,7 @@ footer{margin-top:22px;text-align:center;color:#777785;font-size:11px}
   for(let i=4;i<out.length-4;i++){crc^=out[i];for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}
   view.setUint32(out.length-4,(crc^0xffffffff)>>>0);return out;
  }
- async function renderPngInTiles(image,width,height,background,customColor,onProgress){
+ async function renderPngInTiles(width,height,background,customColor,onProgress){
   if(typeof CompressionStream==='undefined')throw Error('This browser does not support streaming PNG compression. Open the site in a newer browser.');
   const sourceDoc=new DOMParser().parseFromString(svgMarkup,'image/svg+xml'),sourceRoot=sourceDoc.documentElement;
   const vb=(sourceRoot.getAttribute('viewBox')||'').match(/[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?/g)?.map(Number);
@@ -161,7 +159,7 @@ footer{margin-top:22px;text-align:center;color:#777785;font-size:11px}
   finally{canvas.width=canvas.height=1}
  }
  function nearestSize(value){
-  const choices=[64,128,256,320,480,512,640,720,768,800,1024,1280,1440,1600,1920,2048,2560,2880,3072,3840,4096,5120,6144,7680,8192,10240,12288,30720];
+  const choices=[64,128,256,320,480,512,640,720,768,800,1024,1280,1440,1600,1920,2048,2560,2880,3072,3840,4096,5120,6144,7680,8192,10240,12288,16384,20480,24576,28672,30720];
   return String(choices.reduce((best,n)=>Math.abs(n-value)<Math.abs(best-value)?n:best,choices[0]));
  }
  function useSvg(markup,name){
@@ -170,7 +168,6 @@ footer{margin-top:22px;text-align:center;color:#777785;font-size:11px}
   if(doc.querySelector('parsererror'))throw Error('Could not read this SVG. Check the XML syntax.');
   const root=doc.documentElement;
   if(!root||root.localName.toLowerCase()!=='svg')throw Error('Please provide a valid SVG document.');
-  if(root.querySelector('parsererror'))throw Error('Invalid SVG content.');
   const dims=dimensionsFromSvg(markup);
   const clean=new XMLSerializer().serializeToString(root);
   const blob=new Blob([clean],{type:'image/svg+xml;charset=utf-8'});
@@ -178,6 +175,7 @@ footer{margin-top:22px;text-align:center;color:#777785;font-size:11px}
   const img=$('previewImage');
   img.onload=()=>{
    if(sourceUrl)URL.revokeObjectURL(sourceUrl);
+   if(outputUrl){URL.revokeObjectURL(outputUrl);outputUrl=null;}
    sourceUrl=nextUrl;svgMarkup=clean;naturalRatio=dims.ratio;fileName=(name||'converted').replace(/\.svg$/i,'').replace(/[^a-z0-9_-]+/gi,'-')||'converted';
    $('preview').classList.remove('empty');img.classList.remove('hidden');
    heightManuallyChanged=false;
@@ -199,7 +197,9 @@ footer{margin-top:22px;text-align:center;color:#777785;font-size:11px}
   try{useSvg(code,'pasted-svg.svg')}catch(err){setStatus(err.message,true)}
  });
  $('clear').addEventListener('click',()=>{
-  if(sourceUrl)URL.revokeObjectURL(sourceUrl);sourceUrl=null;svgMarkup='';$('file').value='';$('svgCode').value='';
+  if(sourceUrl)URL.revokeObjectURL(sourceUrl);sourceUrl=null;
+  if(outputUrl)URL.revokeObjectURL(outputUrl);outputUrl=null;
+  svgMarkup='';$('file').value='';$('svgCode').value='';
   $('previewImage').removeAttribute('src');$('previewImage').classList.add('hidden');$('preview').classList.add('empty');
   $('convert').disabled=true;$('download').classList.add('hidden');$('fileMeta').textContent='No SVG selected.';
   setStatus('Cleared.');setExport('Add an SVG to begin.');
@@ -226,7 +226,7 @@ footer{margin-top:22px;text-align:center;color:#777785;font-size:11px}
   if(w*h>100000000&&!confirm('This is a very large image ('+w.toLocaleString()+' × '+h.toLocaleString()+'). It may use a lot of memory or fail depending on your device and browser. Continue?'))return;
   $('convert').disabled=true;$('convertSpinner').classList.remove('hidden');$('convertLabel').textContent='Converting…';$('download').classList.add('hidden');setExport('Rendering '+w.toLocaleString()+' × '+h.toLocaleString()+' PNG…');
   try{
-   const blob=await renderPngInTiles($('previewImage'),w,h,$('background').value,$('customColor').value,progress=>setExport('Encoding PNG… '+progress+'%'));
+   const blob=await renderPngInTiles(w,h,$('background').value,$('customColor').value,progress=>setExport('Encoding PNG… '+progress+'%'));
    if(outputUrl)URL.revokeObjectURL(outputUrl);
    outputUrl=URL.createObjectURL(blob);
    const link=$('download');link.href=outputUrl;link.download=fileName+'-'+w+'x'+h+'.png';link.classList.remove('hidden');
