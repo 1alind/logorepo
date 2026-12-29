@@ -32,7 +32,7 @@ textarea{width:100%;min-height:125px;resize:vertical;background:#111116;color:va
 textarea:focus,input:focus,select:focus{border-color:var(--accent);outline:none}
 .field{display:grid;gap:6px;margin:14px 0}
 label{font-size:12px;color:#d6d6df;font-weight:650}
-select,input[type="color"]{width:100%;min-height:42px;background:#111116;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+select,input[type="number"],input[type="color"]{width:100%;min-height:42px;background:#111116;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
 input[type="color"]{padding:4px;height:42px}
 .dimensions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:16px}
@@ -162,10 +162,6 @@ footer{margin-top:22px;text-align:center;color:#777785;font-size:11px}
   }catch(error){try{await writer.abort(error)}catch(_){};throw error}
   finally{canvas.width=canvas.height=1}
  }
- function nearestSize(value){
-  const choices=[64,128,256,320,480,512,640,720,768,800,1024,1280,1440,1600,1920,2048,2560,2880,3072,3840,4096,5120,6144,7680,8192,10240,12288,16384,20480,24576,28672,30720];
-  return String(choices.reduce((best,n)=>Math.abs(n-value)<Math.abs(best-value)?n:best,choices[0]));
- }
  function useSvg(markup,name){
   if(!markup||!markup.trim())throw Error('The SVG is empty. Choose a file or paste SVG markup.');
   if(markup.length>20*1024*1024)throw Error('This SVG is larger than 20 MB. Try a smaller file.');
@@ -181,7 +177,7 @@ footer{margin-top:22px;text-align:center;color:#777785;font-size:11px}
    if(outputUrl){URL.revokeObjectURL(outputUrl);outputUrl=null;}
    sourceUrl=nextUrl;svgMarkup=clean;naturalRatio=dims.ratio;fileName=(name||'converted').replace(/\.svg$/i,'').replace(/[^a-z0-9_-]+/gi,'-')||'converted';
    $('preview').classList.remove('empty');img.classList.remove('hidden');
-   $('width').value=nearestSize(dims.w);$('height').value=nearestSize(dims.h);
+   $('width').value=String(Math.max(1,Math.min(30720,Math.round(dims.w))));$('height').value=String(Math.max(1,Math.min(30720,Math.round(dims.h))));
    $('convert').disabled=false;$('download').classList.add('hidden');
    $('fileMeta').textContent=(name||'Pasted SVG')+' · '+Math.round(dims.w)+' × '+Math.round(dims.h)+' source units';
    setStatus('SVG loaded successfully.');setExport('Ready to convert.');
