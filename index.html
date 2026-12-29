@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101014">
+<meta name="description" content="Convert SVG files to PNG in your browser. Preview, choose dimensions and background, then download your PNG.">
+<title>SVG to PNG Converter</title>
+<style>
+:root{color-scheme:dark;--bg:#101014;--panel:#1a1a21;--panel2:#22222b;--line:#353541;--muted:#a3a3b2;--text:#f5f5f7;--accent:#8b7cff;--accent2:#55d6c2;--danger:#ff7777}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#292344 0,transparent 55%),var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input,select,textarea{font:inherit}
+button,.button{border:1px solid var(--line);border-radius:11px;background:var(--panel2);color:var(--text);padding:10px 14px;cursor:pointer;font-weight:650;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:hover,.button:hover{border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.primary{background:var(--accent);border-color:var(--accent);color:white}
+.wrap{width:min(1040px,calc(100% - 32px));margin:auto;padding:48px 0 60px}
+header{margin-bottom:28px}
+.brand{font-size:12px;letter-spacing:.18em;font-weight:800;color:var(--accent2);text-transform:uppercase}
+h1{font-size:clamp(32px,6vw,54px);letter-spacing:-.045em;line-height:1.05;margin:12px 0}
+.intro{max-width:650px;color:var(--muted);margin:0}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.82fr);gap:18px;align-items:start}
+.panel{background:rgba(26,26,33,.92);border:1px solid var(--line);border-radius:18px;padding:18px;min-width:0}
+.panel h2{font-size:16px;margin:0 0 14px}
+.drop{border:1.5px dashed #5b5875;border-radius:15px;padding:28px 16px;text-align:center;background:#171620;transition:.15s}
+.drop.drag{border-color:var(--accent2);background:#172523}
+.drop strong{display:block;font-size:16px;margin-bottom:5px}
+.muted{color:var(--muted);font-size:12px}
+.or{margin:14px 0;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.12em}
+textarea{width:100%;min-height:125px;resize:vertical;background:#111116;color:var(--text);border:1px solid var(--line);border-radius:11px;padding:12px;outline:none}
+textarea:focus,input:focus,select:focus{border-color:var(--accent);outline:none}
+.field{display:grid;gap:6px;margin:14px 0}
+label{font-size:12px;color:#d6d6df;font-weight:650}
+input[type="number"],select,input[type="color"]{width:100%;min-height:42px;background:#111116;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+input[type="color"]{padding:4px;height:42px}
+.dimensions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.checkline{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:12px;margin:10px 0}
+.checkline input{accent-color:var(--accent)}
+.actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:16px}
+.preview{min-height:330px;display:grid;place-items:center;overflow:hidden;border-radius:13px;border:1px solid var(--line);background-color:#202028;background-image:linear-gradient(45deg,#292932 25%,transparent 25%),linear-gradient(-45deg,#292932 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#292932 75%),linear-gradient(-45deg,transparent 75%,#292932 75%);background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0}
+.preview img{display:block;max-width:100%;max-height:440px;object-fit:contain}
+.preview.empty:after{content:"Your SVG preview will appear here";color:var(--muted);font-size:13px;padding:20px;text-align:center}
+.filemeta{margin-top:10px;overflow-wrap:anywhere}
+.status{margin-top:12px;color:var(--muted);font-size:12px;min-height:18px}
+.status.error{color:var(--danger)}
+.spinner{width:15px;height:15px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;display:inline-block;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spinner{animation-duration:1.8s}}
+.hidden{display:none!important}
+footer{margin-top:22px;text-align:center;color:#777785;font-size:11px}
+@media(max-width:760px){.wrap{padding:28px 0 40px}.layout{grid-template-columns:1fr}.preview{min-height:240px}.panel{padding:14px}}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header>
+ <div class="brand">Simple browser tool</div>
+ <h1>SVG <span style="color:var(--accent)">to</span> PNG</h1>
+ <p class="intro">Turn an SVG into a PNG image. Add a file or paste SVG code, preview it, set the output size, and download. Everything runs locally in your browser.</p>
+</header>
+<div class="layout">
+ <section class="panel">
+  <h2>1. Add your SVG</h2>
+  <div class="drop" id="drop">
+   <strong>Drop an SVG file here</strong>
+   <div class="muted">or choose a file from your device</div>
+   <div style="margin-top:14px"><label class="button" for="file">Choose SVG file</label><input class="hidden" id="file" type="file" accept=".svg,image/svg+xml"></div>
+  </div>
+  <div class="or">or paste SVG code</div>
+  <textarea id="svgCode" spellcheck="false" placeholder="<svg xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 300 150&quot;>...</svg>"></textarea>
+  <div class="actions"><button id="loadCode" class="primary">Load pasted SVG</button><button id="clear">Clear</button></div>
+  <div class="filemeta muted" id="fileMeta">No SVG selected.</div>
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+ </section>
+ <section class="panel">
+  <h2>2. Preview and export</h2>
+  <div class="preview empty" id="preview"><img id="previewImage" class="hidden" alt="SVG preview"></div>
+  <div class="field">
+   <label>PNG dimensions (pixels)</label>
+   <div class="dimensions">
+    <div><label for="width">Width</label><select id="width"><option value="64">64 px</option><option value="128">128 px</option><option value="256">256 px</option><option value="320">320 px</option><option value="480">480 px</option><option value="512">512 px</option><option value="640">640 px</option><option value="720">720 px</option><option value="768">768 px</option><option value="800">800 px</option><option value="1024">1,024 px</option><option value="1280">1,280 px</option><option value="1440">1,440 px</option><option value="1600">1,600 px</option><option value="1920">1,920 px</option><option value="2048">2,048 px</option><option value="2560">2,560 px</option><option value="2880">2,880 px</option><option value="3072">3,072 px</option><option value="3840">3,840 px</option><option value="4096">4,096 px</option><option value="5120">5,120 px</option><option value="6144">6,144 px</option><option value="7680">7,680 px</option><option value="8192">8,192 px</option><option value="10240">10,240 px</option><option value="12288">12,288 px</option><option value="16384">16,384 px</option><option value="20480">20,480 px</option><option value="24576">24,576 px</option><option value="28672">28,672 px</option><option value="30720">30,720 px</option></select></div>
+    <div><label for="height">Height</label><select id="height"><option value="64">64 px</option><option value="128">128 px</option><option value="256">256 px</option><option value="320">320 px</option><option value="480">480 px</option><option value="512">512 px</option><option value="640">640 px</option><option value="720">720 px</option><option value="768">768 px</option><option value="800">800 px</option><option value="1024">1,024 px</option><option value="1280">1,280 px</option><option value="1440">1,440 px</option><option value="1600">1,600 px</option><option value="1920">1,920 px</option><option value="2048">2,048 px</option><option value="2560">2,560 px</option><option value="2880">2,880 px</option><option value="3072">3,072 px</option><option value="3840">3,840 px</option><option value="4096">4,096 px</option><option value="5120">5,120 px</option><option value="6144">6,144 px</option><option value="7680">7,680 px</option><option value="8192">8,192 px</option><option value="10240">10,240 px</option><option value="12288">12,288 px</option><option value="16384">16,384 px</option><option value="20480">20,480 px</option><option value="24576">24,576 px</option><option value="28672">28,672 px</option><option value="30720">30,720 px</option></select></div>
+   </div>
+   <div class="muted">Choose each dimension independently. Options are ordered from smallest to largest.</div>
+  </div>
+  <div class="field">
+   <label for="background">PNG background</label>
+   <select id="background"><option value="transparent">Transparent</option><option value="white">White</option><option value="custom">Custom colour</option></select>
+  </div>
+  <div class="field hidden" id="customWrap"><label for="customColor">Background colour</label><input id="customColor" type="color" value="#ffffff"></div>
+  <div class="actions">
+   <button class="primary" id="convert" disabled><span class="spinner hidden" id="convertSpinner" aria-hidden="true"></span><span id="convertLabel">Convert to PNG</span></button>
+   <a class="button hidden" id="download" download="converted.png">Download PNG</a>
+  </div>
+  <div class="status" id="exportStatus" role="status" aria-live="polite">Add an SVG to begin.</div>
+ </section>
+</div>
+<footer>Private by design: your SVG is processed on this device and is not uploaded.</footer>
+</main>
+<script>
+(()=>{
+ const $=id=>document.getElementById(id);
+ let sourceUrl=null,svgMarkup='',naturalRatio=1,outputUrl=null,fileName='converted',heightManuallyChanged=false;
+ const setStatus=(message,error=false)=>{$('status').textContent=message;$('status').classList.toggle('error',error)};
+ const setExport=(message,error=false)=>{$('exportStatus').textContent=message;$('exportStatus').classList.toggle('error',error)};
+ function dimensionsFromSvg(markup){
+  const doc=new DOMParser().parseFromString(markup,'image/svg+xml');
+  if(doc.querySelector('parsererror'))throw Error('That SVG code is not valid XML.');
+  const root=doc.documentElement;
+  if(!root||root.localName.toLowerCase()!=='svg')throw Error('The file does not contain an SVG element.');
+  const view=(root.getAttribute('viewBox')||'').trim().split(/[ ,]+/).map(Number);
+  let w=parseFloat(root.getAttribute('width')),h=parseFloat(root.getAttribute('height'));
+  if(view.length===4&&view.every(Number.isFinite)&&view[2]>0&&view[3]>0){w=w||view[2];h=h||view[3]}
+  if(!(w>0&&h>0)){w=512;h=512}
+  return {w,h,ratio:w/h};
+ }
+ function pngChunk(type,data){
+  const name=new TextEncoder().encode(type),out=new Uint8Array(data.length+12);
+  const view=new DataView(out.buffer);view.setUint32(0,data.length);out.set(name,4);out.set(data,8);
+  let crc=0xffffffff;
+  for(let i=4;i<out.length-4;i++){crc^=out[i];for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}
+  view.setUint32(out.length-4,(crc^0xffffffff)>>>0);return out;
+ }
+ async function renderPngInTiles(image,width,height,background,customColor,onProgress){
+  if(typeof CompressionStream==='undefined')throw Error('This browser does not support streaming PNG compression. Open the site in a newer browser.');
+  const sourceDoc=new DOMParser().parseFromString(svgMarkup,'image/svg+xml'),sourceRoot=sourceDoc.documentElement;
+  const vb=(sourceRoot.getAttribute('viewBox')||'').match(/[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?/g)?.map(Number);
+  const baseW=vb?.length===4&&vb[2]>0?vb[2]:dimensionsFromSvg(svgMarkup).w;
+  const baseH=vb?.length===4&&vb[3]>0?vb[3]:dimensionsFromSvg(svgMarkup).h;
+  const baseX=vb?.length===4?vb[0]:0,baseY=vb?.length===4?vb[1]:0;
+  const tileHeight=128,canvas=document.createElement('canvas');canvas.width=width;canvas.height=Math.min(tileHeight,height);
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)throw Error('Could not create a canvas. Try a smaller width.');
+  const compressor=new CompressionStream('deflate'),writer=compressor.writable.getWriter();
+  const compressedPromise=(async()=>{const chunks=[],reader=compressor.readable.getReader();while(true){const {value,done}=await reader.read();if(done)break;if(value?.length)chunks.push(value)}return chunks})();
+  try{
+   for(let y=0;y<height;y+=tileHeight){
+    const rows=Math.min(tileHeight,height-y);if(canvas.height!==rows)canvas.height=rows;
+    const tileRoot=sourceRoot.cloneNode(true);
+    tileRoot.setAttribute('width',String(width));tileRoot.setAttribute('height',String(rows));
+    tileRoot.setAttribute('viewBox',[baseX,baseY+(y/height)*baseH,baseW,(rows/height)*baseH].join(' '));
+    tileRoot.setAttribute('preserveAspectRatio','none');
+    const tileUrl=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(tileRoot)],{type:'image/svg+xml;charset=utf-8'}));
+    const tileImage=new Image();
+    try{tileImage.src=tileUrl;await tileImage.decode();ctx.clearRect(0,0,width,rows);
+     if(background==='white'||background==='custom'){ctx.fillStyle=background==='white'?'#fff':customColor;ctx.fillRect(0,0,width,rows)}
+     ctx.drawImage(tileImage,0,0,width,rows);
+    }finally{URL.revokeObjectURL(tileUrl)}
+    const rgba=ctx.getImageData(0,0,width,rows).data,stride=width*4,raw=new Uint8Array((stride+1)*rows);
+    for(let row=0;row<rows;row++){const dst=row*(stride+1);raw[dst]=0;raw.set(rgba.subarray(row*stride,(row+1)*stride),dst+1)}
+    await writer.write(raw);onProgress(Math.min(100,Math.round((y+rows)/height*100)));
+   }
+   await writer.close();
+   const compressed=await compressedPromise,header=new Uint8Array(13),view=new DataView(header.buffer);
+   view.setUint32(0,width);view.setUint32(4,height);header[8]=8;header[9]=6;
+   const parts=[new Uint8Array([137,80,78,71,13,10,26,10]),pngChunk('IHDR',header)];
+   for(const chunk of compressed)parts.push(pngChunk('IDAT',chunk));
+   parts.push(pngChunk('IEND',new Uint8Array(0)));
+   return new Blob(parts,{type:'image/png'});
+  }catch(error){try{await writer.abort(error)}catch(_){};throw error}
+  finally{canvas.width=canvas.height=1}
+ }
+ function nearestSize(value){
+  const choices=[64,128,256,320,480,512,640,720,768,800,1024,1280,1440,1600,1920,2048,2560,2880,3072,3840,4096,5120,6144,7680,8192,10240,12288,30720];
+  return String(choices.reduce((best,n)=>Math.abs(n-value)<Math.abs(best-value)?n:best,choices[0]));
+ }
+ function useSvg(markup,name){
+  if(markup.length>20*1024*1024)throw Error('This SVG is larger than 20 MB.');
+  const doc=new DOMParser().parseFromString(markup,'image/svg+xml');
+  if(doc.querySelector('parsererror'))throw Error('Could not read this SVG. Check the XML syntax.');
+  const root=doc.documentElement;
+  if(!root||root.localName.toLowerCase()!=='svg')throw Error('Please provide a valid SVG document.');
+  if(root.querySelector('parsererror'))throw Error('Invalid SVG content.');
+  const dims=dimensionsFromSvg(markup);
+  const clean=new XMLSerializer().serializeToString(root);
+  const blob=new Blob([clean],{type:'image/svg+xml;charset=utf-8'});
+  const nextUrl=URL.createObjectURL(blob);
+  const img=$('previewImage');
+  img.onload=()=>{
+   if(sourceUrl)URL.revokeObjectURL(sourceUrl);
+   sourceUrl=nextUrl;svgMarkup=clean;naturalRatio=dims.ratio;fileName=(name||'converted').replace(/\.svg$/i,'').replace(/[^a-z0-9_-]+/gi,'-')||'converted';
+   $('preview').classList.remove('empty');img.classList.remove('hidden');
+   heightManuallyChanged=false;
+   $('width').value=nearestSize(dims.w);$('height').value=nearestSize(dims.h);
+   $('convert').disabled=false;$('download').classList.add('hidden');
+   $('fileMeta').textContent=(name||'Pasted SVG')+' · '+Math.round(dims.w)+' × '+Math.round(dims.h)+' source units';
+   setStatus('SVG loaded successfully.');setExport('Ready to convert.');
+  };
+  img.onerror=()=>{URL.revokeObjectURL(nextUrl);setStatus('The browser could not render this SVG.',true)};
+  img.src=nextUrl;
+ }
+ $('file').addEventListener('change',async e=>{
+  const file=e.target.files?.[0];if(!file)return;
+  if(!/\.svg$/i.test(file.name)&&file.type!=='image/svg+xml'){setStatus('Please choose an SVG file.',true);return}
+  try{useSvg(await file.text(),file.name)}catch(err){setStatus(err.message,true)}
+ });
+ $('loadCode').addEventListener('click',()=>{
+  const code=$('svgCode').value.trim();if(!code){setStatus('Paste your SVG code first.',true);return}
+  try{useSvg(code,'pasted-svg.svg')}catch(err){setStatus(err.message,true)}
+ });
+ $('clear').addEventListener('click',()=>{
+  if(sourceUrl)URL.revokeObjectURL(sourceUrl);sourceUrl=null;svgMarkup='';$('file').value='';$('svgCode').value='';
+  $('previewImage').removeAttribute('src');$('previewImage').classList.add('hidden');$('preview').classList.add('empty');
+  $('convert').disabled=true;$('download').classList.add('hidden');$('fileMeta').textContent='No SVG selected.';
+  setStatus('Cleared.');setExport('Add an SVG to begin.');
+ });
+ const drop=$('drop');
+ ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('drag')}));
+ ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('drag')}));
+ drop.addEventListener('drop',async e=>{
+  const file=e.dataTransfer.files?.[0];if(!file)return;
+  if(!/\.svg$/i.test(file.name)&&file.type!=='image/svg+xml'){setStatus('Please drop an SVG file.',true);return}
+  try{useSvg(await file.text(),file.name)}catch(err){setStatus(err.message,true)}
+ });
+ $('width').addEventListener('change',()=>{
+  if(heightManuallyChanged)return;
+  const width=Number($('width').value);
+  if(width>0&&naturalRatio>0)$('height').value=nearestSize(width/naturalRatio);
+ });
+ $('height').addEventListener('change',()=>{heightManuallyChanged=true});
+ $('background').addEventListener('change',()=> $('customWrap').classList.toggle('hidden',$('background').value!=='custom'));
+ $('convert').addEventListener('click',async()=>{
+  if(!sourceUrl||$('convert').disabled)return;
+  const w=Number($('width').value),h=Number($('height').value);
+  if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>30720||h>30720){setExport('Width and height must be whole numbers between 1 and 30720.',true);return}
+  if(w*h>100000000&&!confirm('This is a very large image ('+w.toLocaleString()+' × '+h.toLocaleString()+'). It may use a lot of memory or fail depending on your device and browser. Continue?'))return;
+  $('convert').disabled=true;$('convertSpinner').classList.remove('hidden');$('convertLabel').textContent='Converting…';$('download').classList.add('hidden');setExport('Rendering '+w.toLocaleString()+' × '+h.toLocaleString()+' PNG…');
+  try{
+   const blob=await renderPngInTiles($('previewImage'),w,h,$('background').value,$('customColor').value,progress=>setExport('Encoding PNG… '+progress+'%'));
+   if(outputUrl)URL.revokeObjectURL(outputUrl);
+   outputUrl=URL.createObjectURL(blob);
+   const link=$('download');link.href=outputUrl;link.download=fileName+'-'+w+'x'+h+'.png';link.classList.remove('hidden');
+   setExport('Done. Your PNG is ready to download ('+(blob.size/1024).toFixed(1)+' KB).');
+  }catch(err){setExport(err.message||'Conversion failed. Try smaller dimensions.',true)}
+  finally{$('convert').disabled=false;$('convertSpinner').classList.add('hidden');$('convertLabel').textContent='Convert to PNG'}
+ });
+ window.addEventListener('beforeunload',()=>{if(sourceUrl)URL.revokeObjectURL(sourceUrl);if(outputUrl)URL.revokeObjectURL(outputUrl)});
+})();
+</script>
+</body>
+</html>
