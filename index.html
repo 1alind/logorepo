@@ -77,10 +77,11 @@ footer{margin-top:22px;text-align:center;color:#777785;font-size:11px}
   <div class="field">
    <label>PNG dimensions (pixels)</label>
    <div class="dimensions">
-    <div><label for="width">Width</label><select id="width"><option value="64">64 px</option><option value="128">128 px</option><option value="256">256 px</option><option value="320">320 px</option><option value="480">480 px</option><option value="512">512 px</option><option value="640">640 px</option><option value="720">720 px</option><option value="768">768 px</option><option value="800">800 px</option><option value="1024">1,024 px</option><option value="1280">1,280 px</option><option value="1440">1,440 px</option><option value="1600">1,600 px</option><option value="1920">1,920 px</option><option value="2048">2,048 px</option><option value="2560">2,560 px</option><option value="2880">2,880 px</option><option value="3072">3,072 px</option><option value="3840">3,840 px</option><option value="4096">4,096 px</option><option value="5120">5,120 px</option><option value="6144">6,144 px</option><option value="7680">7,680 px</option><option value="8192">8,192 px</option><option value="10240">10,240 px</option><option value="12288">12,288 px</option><option value="16384">16,384 px</option><option value="20480">20,480 px</option><option value="24576">24,576 px</option><option value="28672">28,672 px</option><option value="30720">30,720 px</option></select></div>
-    <div><label for="height">Height</label><select id="height"><option value="64">64 px</option><option value="128">128 px</option><option value="256">256 px</option><option value="320">320 px</option><option value="480">480 px</option><option value="512">512 px</option><option value="640">640 px</option><option value="720">720 px</option><option value="768">768 px</option><option value="800">800 px</option><option value="1024">1,024 px</option><option value="1280">1,280 px</option><option value="1440">1,440 px</option><option value="1600">1,600 px</option><option value="1920">1,920 px</option><option value="2048">2,048 px</option><option value="2560">2,560 px</option><option value="2880">2,880 px</option><option value="3072">3,072 px</option><option value="3840">3,840 px</option><option value="4096">4,096 px</option><option value="5120">5,120 px</option><option value="6144">6,144 px</option><option value="7680">7,680 px</option><option value="8192">8,192 px</option><option value="10240">10,240 px</option><option value="12288">12,288 px</option><option value="16384">16,384 px</option><option value="20480">20,480 px</option><option value="24576">24,576 px</option><option value="28672">28,672 px</option><option value="30720">30,720 px</option></select></div>
+    <div><label for="width">Width (px)</label><input id="width" type="number" min="1" max="30720" step="1" value="512" inputmode="numeric"></div>
+    <div><label for="height">Height (px)</label><input id="height" type="number" min="1" max="30720" step="1" value="512" inputmode="numeric"></div>
    </div>
-   <div class="muted">Choose each dimension independently. Options are ordered from smallest to largest.</div>
+   <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="lockRatio" type="checkbox" checked style="width:auto;min-height:0"> Lock aspect ratio</label>
+   <div class="muted">Enter any whole-number dimensions from 1 to 30,720 pixels. With aspect ratio locked, changing either dimension updates the other.</div>
   </div>
   <div class="field">
    <label for="background">PNG background</label>
@@ -99,18 +100,21 @@ footer{margin-top:22px;text-align:center;color:#777785;font-size:11px}
 <script>
 (()=>{
  const $=id=>document.getElementById(id);
- let sourceUrl=null,svgMarkup='',naturalRatio=1,outputUrl=null,fileName='converted',heightManuallyChanged=false;
+ let sourceUrl=null,svgMarkup='',naturalRatio=1,outputUrl=null,fileName='converted';
  const setStatus=(message,error=false)=>{$('status').textContent=message;$('status').classList.toggle('error',error)};
  const setExport=(message,error=false)=>{$('exportStatus').textContent=message;$('exportStatus').classList.toggle('error',error)};
  function dimensionsFromSvg(markup){
   const doc=new DOMParser().parseFromString(markup,'image/svg+xml');
-  if(doc.querySelector('parsererror'))throw Error('That SVG code is not valid XML.');
+  if(doc.querySelector('parsererror'))throw Error('Invalid SVG XML. Check that every tag and attribute is properly closed.');
   const root=doc.documentElement;
-  if(!root||root.localName.toLowerCase()!=='svg')throw Error('The file does not contain an SVG element.');
-  const view=(root.getAttribute('viewBox')||'').trim().split(/[ ,]+/).map(Number);
+  if(!root||root.localName.toLowerCase()!=='svg')throw Error('This file is not an SVG document. The root element must be <svg>.');
+  const rawView=(root.getAttribute('viewBox')||'').trim();
+  const view=rawView?rawView.split(/[ ,]+/).map(Number):[];
+  if(rawView&&(view.length!==4||!view.every(Number.isFinite)||view[2]<=0||view[3]<=0))throw Error('The SVG viewBox is invalid. It must contain four numbers and have a positive width and height.');
   let w=parseFloat(root.getAttribute('width')),h=parseFloat(root.getAttribute('height'));
-  if(view.length===4&&view.every(Number.isFinite)&&view[2]>0&&view[3]>0){w=w||view[2];h=h||view[3]}
+  if(view.length===4){w=w||view[2];h=h||view[3]}
   if(!(w>0&&h>0)){w=512;h=512}
+  if(!Number.isFinite(w/h)||w/h<=0)throw Error('Could not determine valid SVG dimensions.');
   return {w,h,ratio:w/h};
  }
  function pngChunk(type,data){
@@ -163,12 +167,11 @@ footer{margin-top:22px;text-align:center;color:#777785;font-size:11px}
   return String(choices.reduce((best,n)=>Math.abs(n-value)<Math.abs(best-value)?n:best,choices[0]));
  }
  function useSvg(markup,name){
-  if(markup.length>20*1024*1024)throw Error('This SVG is larger than 20 MB.');
-  const doc=new DOMParser().parseFromString(markup,'image/svg+xml');
-  if(doc.querySelector('parsererror'))throw Error('Could not read this SVG. Check the XML syntax.');
-  const root=doc.documentElement;
-  if(!root||root.localName.toLowerCase()!=='svg')throw Error('Please provide a valid SVG document.');
+  if(!markup||!markup.trim())throw Error('The SVG is empty. Choose a file or paste SVG markup.');
+  if(markup.length>20*1024*1024)throw Error('This SVG is larger than 20 MB. Try a smaller file.');
   const dims=dimensionsFromSvg(markup);
+  const doc=new DOMParser().parseFromString(markup,'image/svg+xml');
+  const root=doc.documentElement;
   const clean=new XMLSerializer().serializeToString(root);
   const blob=new Blob([clean],{type:'image/svg+xml;charset=utf-8'});
   const nextUrl=URL.createObjectURL(blob);
@@ -178,19 +181,18 @@ footer{margin-top:22px;text-align:center;color:#777785;font-size:11px}
    if(outputUrl){URL.revokeObjectURL(outputUrl);outputUrl=null;}
    sourceUrl=nextUrl;svgMarkup=clean;naturalRatio=dims.ratio;fileName=(name||'converted').replace(/\.svg$/i,'').replace(/[^a-z0-9_-]+/gi,'-')||'converted';
    $('preview').classList.remove('empty');img.classList.remove('hidden');
-   heightManuallyChanged=false;
    $('width').value=nearestSize(dims.w);$('height').value=nearestSize(dims.h);
    $('convert').disabled=false;$('download').classList.add('hidden');
    $('fileMeta').textContent=(name||'Pasted SVG')+' · '+Math.round(dims.w)+' × '+Math.round(dims.h)+' source units';
    setStatus('SVG loaded successfully.');setExport('Ready to convert.');
   };
-  img.onerror=()=>{URL.revokeObjectURL(nextUrl);setStatus('The browser could not render this SVG.',true)};
+  img.onerror=()=>{URL.revokeObjectURL(nextUrl);setStatus('Preview failed. The SVG may contain unsupported filters, fonts, images, or invalid drawing data.',true)};
   img.src=nextUrl;
  }
  $('file').addEventListener('change',async e=>{
   const file=e.target.files?.[0];if(!file)return;
   if(!/\.svg$/i.test(file.name)&&file.type!=='image/svg+xml'){setStatus('Please choose an SVG file.',true);return}
-  try{useSvg(await file.text(),file.name)}catch(err){setStatus(err.message,true)}
+  try{useSvg(await file.text(),file.name)}catch(err){setStatus(err.message||'Could not read this SVG file.',true)}
  });
  $('loadCode').addEventListener('click',()=>{
   const code=$('svgCode').value.trim();if(!code){setStatus('Paste your SVG code first.',true);return}
@@ -210,19 +212,22 @@ footer{margin-top:22px;text-align:center;color:#777785;font-size:11px}
  drop.addEventListener('drop',async e=>{
   const file=e.dataTransfer.files?.[0];if(!file)return;
   if(!/\.svg$/i.test(file.name)&&file.type!=='image/svg+xml'){setStatus('Please drop an SVG file.',true);return}
-  try{useSvg(await file.text(),file.name)}catch(err){setStatus(err.message,true)}
+  try{useSvg(await file.text(),file.name)}catch(err){setStatus(err.message||'Could not read this SVG file.',true)}
  });
- $('width').addEventListener('change',()=>{
-  if(heightManuallyChanged)return;
-  const width=Number($('width').value);
-  if(width>0&&naturalRatio>0)$('height').value=nearestSize(width/naturalRatio);
- });
- $('height').addEventListener('change',()=>{heightManuallyChanged=true});
+ function syncOtherDimension(changed){
+  if(!$('lockRatio').checked||!naturalRatio)return;
+  const value=Number($(changed).value);
+  if(!Number.isInteger(value)||value<1||value>30720)return;
+  if(changed==='width')$('height').value=String(Math.max(1,Math.min(30720,Math.round(value/naturalRatio))));
+  else $('width').value=String(Math.max(1,Math.min(30720,Math.round(value*naturalRatio))));
+ }
+ $('width').addEventListener('input',()=>syncOtherDimension('width'));
+ $('height').addEventListener('input',()=>syncOtherDimension('height'));
  $('background').addEventListener('change',()=> $('customWrap').classList.toggle('hidden',$('background').value!=='custom'));
  $('convert').addEventListener('click',async()=>{
   if(!sourceUrl||$('convert').disabled)return;
   const w=Number($('width').value),h=Number($('height').value);
-  if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>30720||h>30720){setExport('Width and height must be whole numbers between 1 and 30720.',true);return}
+  if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>30720||h>30720){setExport('Enter whole-number width and height values between 1 and 30,720 pixels.',true);return}
   if(w*h>100000000&&!confirm('This is a very large image ('+w.toLocaleString()+' × '+h.toLocaleString()+'). It may use a lot of memory or fail depending on your device and browser. Continue?'))return;
   $('convert').disabled=true;$('convertSpinner').classList.remove('hidden');$('convertLabel').textContent='Converting…';$('download').classList.add('hidden');setExport('Rendering '+w.toLocaleString()+' × '+h.toLocaleString()+' PNG…');
   try{
